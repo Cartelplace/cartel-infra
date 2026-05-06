@@ -1,0 +1,61 @@
+services:
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: cartel-db
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cartel-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ../cartel
+      dockerfile: Dockerfile
+    image: cartel-app:latest
+    container_name: cartel-backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_PROFILES_ACTIVE: docker
+    networks:
+      - cartel-network
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: ../cartel-frontend
+      dockerfile: Dockerfile
+    image: cartel-frontend:latest
+    container_name: cartel-frontend
+    restart: always
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "80:80"
+    networks:
+      - cartel-network
+
+volumes:
+  postgres_data:
+
+networks:
+  cartel-network:
+    driver: bridge
